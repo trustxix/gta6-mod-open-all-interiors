@@ -1,4 +1,4 @@
--- open_access.luau v10: go anywhere in GTA VI 1.0.2.1 under VISE 0.3.1.
+-- Open All Interiors V1 (open_access.luau; development version 10): go anywhere in GTA VI 1.0.2.1 under VISE 0.3.1.
 -- v10 (8 Dec late): 'Unlock all story places' skips the places the story itself gates a character
 -- with (Leonida State Prison, Dept. Of Corrections, Jason's House, Watson Bay Safehouse). With all
 -- 737 cleared every 20 s the player reported Lucia playable while the story has her in jail.
@@ -1528,7 +1528,7 @@ local function main_tick()
         if on.places then
             places_report = true
         end
-        log(string.format("v10 loaded (%d places, %d interiors; on: weapons=%s doors=%s places=%s). VISE menu > Extensions > Open Access",
+        log(string.format("V1 loaded (%d places, %d interiors; on: weapons=%s doors=%s places=%s). VISE menu > Extensions > Open Access",
             #PLACES, #INTERIORS, tostring(on.weapons), tostring(on.doors), tostring(on.places)))
         return
     end
