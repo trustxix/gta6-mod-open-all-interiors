@@ -11,7 +11,7 @@ Version **V1**.
 ## Requirements
 
 - larp-winner (or the base build it comes from), installed and starting the game.
-- GTA VI 1.0.2.1, Xbox Series files. Other game versions were not tried.
+- Game files.
 - **VISE 0.3.1**, a script loader for the port by letilav0 (MIT licence). It is not included here
   and not ours. Get it from https://github.com/letilav0/VISE (its Releases page), install it into
   the build's `bin\` folder by its own instructions, and check that its menu opens in game
@@ -40,7 +40,7 @@ Remove it: delete `bin\scripts\open_access.luau` and `bin\scripts\lib\open_acces
 
 ## What was checked
 
-On one PC (GTA VI 1.0.2.1, VISE 0.3.1) the mod loaded and ran in several play sessions, clearing
+On one PC (VISE 0.3.1) the mod loaded and ran in several play sessions, clearing
 the flag on 733 places with no failed calls, and unlocked doors. The rule that skips the four
 places passes an offline mock of the game; nobody has replayed the jail part of the story with it.
 
