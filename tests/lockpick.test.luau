@@ -8,10 +8,11 @@ local down: { [number]: boolean } = {}
 local ACCEPT, BACK = 0x43DBF61F, 0x308588E6
 local results: { { won: boolean, why: string } } = {}
 local natives: { [string]: number } = {}
+local related: { any } = {} -- the last argument of each DISABLE_CONTROL_ACTION
 
 local function new_game()
-    world = { dead = false, foot = true, health = 200, wanted = 0, cutscene = false, faded = false, x = 0 }
-    down, results, natives = {}, {}, {}
+    world = { dead = false, foot = true, health = 200, wanted = 0, cutscene = false, faded = false, x = 0, pause = 0 }
+    down, results, natives, related = {}, {}, {}, {}
     local game = Pick.new({
         call = function(name: string, _sig: string, ...: any)
             natives[name] = (natives[name] or 0) + 1
@@ -30,12 +31,17 @@ local function new_game()
                 return true, world.cutscene
             elseif name == "CAMERA::IS_SCREEN_FADED_OUT" then
                 return true, world.faded
+            elseif name == "MISC::_GET_PAUSE_STATE_FLAGS" then
+                return true, world.pause
+            elseif name == "PAD::DISABLE_CONTROL_ACTION" then
+                table.insert(related, (select(3, ...)))
             elseif name == "ENTITY::GET_ENTITY_COORDS" then
                 return true, world.x, 0, 0
             end
             return true
         end,
         log = function(m: string) vise.log(m) end,
+        detail = function(m: string) vise.log(m) end,
         done = function(won: boolean, why: string) table.insert(results, { won = won, why = why }) end,
         random = function() return 0.5 end,
     })
@@ -68,7 +74,10 @@ T.test("a press in the window sets a pin, three open the lock", function()
     T.equal(#results, 1)
     T.truthy(results[1].won)
     T.truthy(not game.active())
-    T.truthy((natives["PAD::DISABLE_CONTROL_ACTION"] or 0) > 0)
+    T.truthy(#related > 0)
+    for _, v in related do
+        T.equal(v, false) -- true switches off related actions too, which may be the ones read here
+    end
 end)
 
 T.test("a miss drops the last pin and the game goes on", function()
@@ -132,4 +141,32 @@ T.test("a step to the side does not stop it", function()
     T.truthy(game.active())
     game.stop("test")
     T.equal(#results, 0)
+end)
+
+T.test("the pause menu holds the mini-game and its buttons are no presses", function()
+    local game = new_game()
+    run(game, 15)
+    tap(game, ACCEPT) -- one pin, t = 0.8
+    local set, missed = T.log_count("lockpick: pin set"), T.log_count("lockpick: missed")
+    local blocked = #related
+    for _, flags in { 2, 4, 6 } do
+        world.pause = flags
+        run(game, 10)
+        tap(game, ACCEPT)
+        tap(game, BACK)
+    end
+    T.equal(#related, blocked) -- the pause menu keeps its buttons
+    down[ACCEPT] = true -- the button that closes the pause menu
+    game.tick(DT)
+    world.pause = 0
+    run(game, 10)
+    down[ACCEPT] = false
+    T.truthy(game.active())
+    T.equal(#results, 0)
+    T.equal(T.log_count("lockpick: pin set"), set)
+    T.equal(T.log_count("lockpick: missed"), missed)
+    run(game, 21)
+    tap(game, ACCEPT) -- t = 2.4 of the mini-game's own time: the middle again
+    T.equal(T.log_count("lockpick: pin set"), set + 1)
+    game.stop("test")
 end)

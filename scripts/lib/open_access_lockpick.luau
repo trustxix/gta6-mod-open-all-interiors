@@ -11,7 +11,12 @@
 -- Input: the menu actions VISE's UI kit reads (ui_kit_game.luau, traced there): accept and back in the game-menu,
 -- script-pad and frontend families, through PAD::IS_CONTROL_PRESSED, since which family stays mapped outside the
 -- game's own menus is not known from code; and Enter / Backspace and pad A / B as the kit does. The buttons switched
--- off are the kit's own list (never one it reads), without the movement and vehicle ones. Not verified in game.
+-- off are the on-foot actions of the kit's list (never one it reads): you can still walk away. While the game is paused
+-- the mini-game stands still and its card is gone. Not verified in game.
+--
+-- DISABLE_CONTROL_ACTION(pad, action, related) (0x4bc94f0 -> 0x4bed290 -> 0x198c8a0 -> 0x198c900) switches the action off
+-- whatever `related` is; with it true, every action in that action's list of related ones goes off as well (0x14f3780).
+-- It stays false: which actions are related is game data, and the accept and back read here must keep working.
 
 local ok_ui, UI = pcall(require, "ui_kit") -- hooks its overlay callback, so it is required while the script loads
 
@@ -32,6 +37,7 @@ local LEVELS = {
     { name = "Hard", pins = 5, width = 0.13, sweep = 1.15 },
 }
 local NARROW = 0.07 -- each pin's window is this much narrower than the first, per pin already set
+local PAUSED = 0x6 -- MISC::_GET_PAUSE_STATE_FLAGS (0x3eb0870): 2 = the user's pause, 4 = the pause menu's
 local AFTER_PRESS = 0.35 -- seconds before another press counts
 local LEAVE_M = 2.0
 
@@ -46,6 +52,7 @@ local Pick = {}
 export type Deps = {
     call: (name: string, sig: string, ...any) -> (boolean, ...any),
     log: (string) -> (),
+    detail: (string) -> (), -- lines for a bug report
     done: (won: boolean, why: string) -> (),
     random: (() -> number)?,
 }
@@ -76,6 +83,12 @@ function Pick.levels(): number
     return #LEVELS
 end
 
+-- True while the game is paused: its clock stands still, but scripts go on (VISE docs, world-time-density).
+function Pick.paused(call: (name: string, sig: string, ...any) -> (boolean, ...any)): boolean
+    local ok, flags = call("MISC::_GET_PAUSE_STATE_FLAGS", "->i32")
+    return ok and type(flags) == "number" and bit32.band(flags, PAUSED) ~= 0
+end
+
 function Pick.new(deps: Deps)
     local random = deps.random or math.random
     local game: Game? = nil
@@ -91,7 +104,7 @@ function Pick.new(deps: Deps)
     local function next_window(g: Game)
         g.width = LEVELS[g.level].width * (1 - NARROW * g.set)
         g.from = 0.05 + random() * (0.9 - g.width)
-        deps.log(string.format("lockpick: pin %d of %d, window %.2f to %.2f", g.set + 1, LEVELS[g.level].pins, g.from,
+        deps.detail(string.format("lockpick: pin %d of %d, window %.2f to %.2f", g.set + 1, LEVELS[g.level].pins, g.from,
             g.from + g.width))
     end
 
@@ -182,6 +195,14 @@ function Pick.new(deps: Deps)
         return game ~= nil
     end
 
+    local function hide()
+        if hud ~= nil then
+            hud:remove()
+            hud = nil
+            frame(0) -- one frame without it, or the overlay keeps showing the last one
+        end
+    end
+
     -- Ends the game and takes the card away. `done` is not called: the caller ends it.
     function self.stop(why: string)
         if game == nil then
@@ -189,11 +210,7 @@ function Pick.new(deps: Deps)
         end
         game = nil
         deps.log("lockpick: stopped (" .. why .. ")")
-        if hud ~= nil then
-            hud:remove()
-            hud = nil
-            frame(0) -- one frame without it, or the overlay keeps showing the last one
-        end
+        hide()
     end
 
     local function finish(won: boolean, why: string)
@@ -218,7 +235,6 @@ function Pick.new(deps: Deps)
         }
         game = g
         next_window(g)
-        hud = (UI :: any).hud(draw)
         return true
     end
 
@@ -227,10 +243,18 @@ function Pick.new(deps: Deps)
         if g == nil then
             return
         end
+        if Pick.paused(deps.call) then
+            hide()
+            g.accept, g.back = true, true -- a button held as the game goes on is no press
+            return
+        end
         local why = trouble(g)
         if why ~= nil then
             finish(false, why)
             return
+        end
+        if hud == nil then
+            hud = (UI :: any).hud(draw)
         end
         g.time += dt
         for _, hash in BLOCK do
@@ -250,7 +274,7 @@ function Pick.new(deps: Deps)
             if at >= g.from and at <= g.from + g.width then
                 g.set += 1
                 g.message = "Click."
-                deps.log(string.format("lockpick: pin set (%d of %d)", g.set, LEVELS[g.level].pins))
+                deps.detail(string.format("lockpick: pin set (%d of %d)", g.set, LEVELS[g.level].pins))
                 if g.set >= LEVELS[g.level].pins then
                     finish(true, "the lock is open")
                     return
@@ -258,7 +282,7 @@ function Pick.new(deps: Deps)
             else
                 g.set = math.max(0, g.set - 1)
                 g.message = "The pick slipped."
-                deps.log(string.format("lockpick: missed at %.2f, %d pins set", at, g.set))
+                deps.detail(string.format("lockpick: missed at %.2f, %d pins set", at, g.set))
             end
             next_window(g)
         end
