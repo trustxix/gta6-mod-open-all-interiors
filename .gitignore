@@ -1,1 +1,3 @@
 native/build/
+dist/
+__pycache__/
