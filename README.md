@@ -37,18 +37,20 @@ Cutscenes are left alone: no prompt, no teleport and no weapon change while one 
 
 ## Keys
 
-| Key | What it does |
-|---|---|
-| Ctrl+Shift+O | Weapons, doors and story places together, on or off |
-| Ctrl+Shift+W | Weapons everywhere |
-| Ctrl+Shift+D | Doors |
-| Ctrl+Shift+N | Teleport to the next interior |
-| Ctrl+Shift+B | Teleport back |
-| Ctrl+Shift+L | Write what is around you to `bin\vise.log`, for a report |
+| Key | Setting | What it does |
+|---|---|---|
+| Ctrl+Shift+O | `key_all` | Weapons, doors and story places together, on or off |
+| Ctrl+Shift+W | `key_weapons` | Weapons everywhere |
+| Ctrl+Shift+D | `key_doors` | Doors |
+| Ctrl+Shift+N | `key_next` | Teleport to the next interior |
+| Ctrl+Shift+B | `key_back` | Teleport back |
+| Ctrl+Shift+L | `key_log` | Write what is around you to `bin\vise.log`, for a report |
 
-To change them, close the game and edit `"keys"` in `bin\scripts\.data\open_access.json` (written at the first start):
-`"next_interior":"F7"`, `"back":"ALT+B"`, or `""` for no key. Names are A to Z, 0 to 9, F1 to F24, NUMPAD0 to NUMPAD9,
-HOME, END, INSERT, MOUSE4 and the like.
+If Ctrl, Shift or one of the letters does something else in your controls, pick other keys. Close the game and edit
+`bin\scripts\.data\open_access.json` (written at the first start), for example `"key_next":"F7"` or
+`"key_back":"ALT+B"`; `"none"` switches a key off. A key is one name, with CTRL, SHIFT and ALT in front as you like: A to
+Z, 0 to 9, F1 to F24, NUMPAD0 to NUMPAD9, HOME, END, INSERT, DELETE, PAGEUP, PAGEDOWN, MOUSE4, MOUSE5 and the like. A name
+the mod does not know is put back to the default, and `vise.log` says so.
 
 The mini-game takes Enter or A to set a pin and Backspace or B to stop.
 

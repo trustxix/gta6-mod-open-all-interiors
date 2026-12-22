@@ -21,7 +21,7 @@ Cutscenes, pause, teleports
 - "Teleport back" keeps its place when it is refused; "next interior" starts over in the same press after the last one.
 
 Settings and log
-- All keys can be changed or switched off (`scripts\.data\open_access.json`, `"keys"`).
+- All keys can be changed or switched off (`scripts\.data\open_access.json`, `key_all` to `key_log`).
 - A damaged settings file no longer stops the mod.
 - The log has one ready line with the version. Counts and details are behind the new "Diagnostic log" switch, off by default.
 - After a script reload, held interiors and doors are carried over; removing the script gives them back.

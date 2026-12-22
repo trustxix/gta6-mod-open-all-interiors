@@ -2,7 +2,7 @@
 -- bin\plugins for the doors that unlock by themselves and for the game's own break-in. Changes: CHANGELOG.md.
 --
 -- VISE menu (F4 or Insert, pad RB + D-pad left) > Extensions & Custom Menus > Open Access.
--- Keys (change them in scripts\.data\open_access.json, "keys"):
+-- Keys (change them in scripts\.data\open_access.json, key_all to key_log):
 --       Ctrl+Shift+O  open everything on/off      Ctrl+Shift+W  weapons everywhere
 --       Ctrl+Shift+D  doors                       Ctrl+Shift+N  teleport into the next interior
 --       Ctrl+Shift+B  teleport back               Ctrl+Shift+L  write what is around you to vise.log
@@ -122,15 +122,26 @@ local function save_settings()
     store("settings", on)
 end
 
--- Keys: "CTRL+SHIFT+O" = one key with the modifiers that must be held (the ones not named must not be); "" = no key.
--- Key names are VISE's (A..Z, 0..9, F1..F24, NUMPAD0, HOME, MOUSE4 ...).
+-- Keys: one text per action at the top level of the settings file, where the launcher's Keybinds page can list them.
+-- "CTRL+SHIFT+O" = one key, with the modifiers that must be held (the ones not named must not be); "none" or "" = no
+-- key. A value that is no key is put back to the default.
 local KEY_DEFAULTS = {
-    all = "CTRL+SHIFT+O", weapons = "CTRL+SHIFT+W", doors = "CTRL+SHIFT+D", next_interior = "CTRL+SHIFT+N", back = "CTRL+SHIFT+B",
-    around = "CTRL+SHIFT+L",
+    key_all = "CTRL+SHIFT+O", key_weapons = "CTRL+SHIFT+W", key_doors = "CTRL+SHIFT+D", key_next = "CTRL+SHIFT+N",
+    key_back = "CTRL+SHIFT+B", key_log = "CTRL+SHIFT+L",
 }
-local key_text: { [string]: string } = {}
+-- The names VISE reads (plugins/luau/src/input_keys.cpp) beside A..Z, 0..9 and F1..F24.
+local KEY_NAMES: { [string]: boolean } = {}
+for name in string.gmatch("LMB RMB MMB MOUSE1 MOUSE2 MOUSE3 MOUSE4 MOUSE5 XBUTTON1 XBUTTON2 BACKSPACE BACK TAB ENTER RETURN PAUSE "
+    .. "CAPSLOCK CAPS ESC ESCAPE SPACE SPACEBAR PAGEUP PGUP PAGEDOWN PGDN END HOME LEFT UP RIGHT DOWN INSERT INS DELETE DEL "
+    .. "NUMPAD0 NUMPAD1 NUMPAD2 NUMPAD3 NUMPAD4 NUMPAD5 NUMPAD6 NUMPAD7 NUMPAD8 NUMPAD9 NUM0 NUM1 NUM2 NUM3 NUM4 NUM5 NUM6 "
+    .. "NUM7 NUM8 NUM9 MULTIPLY ADD SUBTRACT DECIMAL DIVIDE SEMICOLON EQUALS PLUS COMMA MINUS PERIOD SLASH GRAVE TILDE "
+    .. "LBRACKET BACKSLASH RBRACKET APOSTROPHE - = [ ] ; ' , . / \\ `", "%S+") do
+    KEY_NAMES[name] = true
+end
+local key_text: { [string]: string } = {} -- for the menu: " CTRL+SHIFT+O." or ""
 local keys: { [string]: () -> boolean } = {}
 
+-- The key and its modifiers; nil when the text names no key VISE reads.
 local function parse_key(text: string): (string?, { [string]: boolean }?)
     local mods: { [string]: boolean } = {}
     local key: string? = nil
@@ -143,34 +154,35 @@ local function parse_key(text: string): (string?, { [string]: boolean }?)
             return nil, nil
         end
     end
-    return key, mods
+    if key == nil then
+        return nil, nil
+    end
+    local f = tonumber(string.match(key, "^F(%d%d?)$") or "")
+    if string.match(key, "^[A-Z0-9]$") or KEY_NAMES[key] or (f ~= nil and f >= 1 and f <= 24) then
+        return key, mods
+    end
+    return nil, nil
 end
 
-do
-    local saved = stored("keys")
-    local have: { [any]: any } = if type(saved) == "table" then saved else {}
-    local complete = type(saved) == "table"
-    local use: { [string]: string } = {}
-    for name, def in pairs(KEY_DEFAULTS) do
-        local text = have[name]
-        complete = complete and text ~= nil
-        local key, mods = nil, nil
-        if type(text) == "string" and text ~= "" then
-            key, mods = parse_key(text)
-        end
-        if text ~= "" and key == nil then
-            if text ~= nil then
-                log(string.format("key %s = %s is not a key like CTRL+SHIFT+O; %s is used", name, tostring(text), def))
-            end
-            text = def
-            key, mods = parse_key(def)
-        end
-        use[name], key_text[name] = text, if text == "" then "" else " " .. text .. "."
-        keys[name] = if key == nil then function() return false end else MenuBridge.bind_key(key, mods)
+for name, def in pairs(KEY_DEFAULTS) do
+    local text = stored(name)
+    if type(text) == "string" and (string.match(text, "^%s*$") or string.match(string.lower(text), "^%s*none%s*$")) then
+        key_text[name], keys[name] = "", function() return false end
+        continue
     end
-    if not complete then
-        store("keys", use) -- so the file shows what can be changed
+    local key, mods = nil, nil
+    if type(text) == "string" then
+        key, mods = parse_key(text)
     end
+    if key == nil then
+        if text ~= nil then
+            log(string.format("%s = %s is not a key like CTRL+SHIFT+O; %s is used", name, tostring(text), def))
+        end
+        text = def
+        key, mods = parse_key(def)
+        store(name, def) -- so the file shows what can be changed
+    end
+    key_text[name], keys[name] = " " .. string.upper(text) .. ".", MenuBridge.bind_key(key :: string, mods)
 end
 
 -- ---------------------------------------------------------------------------
@@ -1913,11 +1925,11 @@ local function set_all(value: boolean)
     set_flag("places", value, "unlock story places")
 end
 
-page:add_toggle("all", "Open everything", "Weapons everywhere, doors and all story places together." .. key_text.all,
+page:add_toggle("all", "Open everything", "Weapons everywhere, doors and all story places together." .. key_text.key_all,
     on.weapons and on.doors and on.places, set_all)
-page:add_toggle("weapons", "Weapons everywhere", "Clears the no-weapons bit that clubs and safe places set." .. key_text.weapons, on.weapons,
+page:add_toggle("weapons", "Weapons everywhere", "Clears the no-weapons bit that clubs and safe places set." .. key_text.key_weapons, on.weapons,
     function(v) set_flag("weapons", v, "weapons everywhere") end)
-page:add_toggle("doors", "Doors", "Breaking in (Realistic doors on), or doors that unlock by themselves (Realistic doors off)." .. key_text.doors, on.doors,
+page:add_toggle("doors", "Doors", "Breaking in (Realistic doors on), or doors that unlock by themselves (Realistic doors off)." .. key_text.key_doors, on.doors,
     function(v) set_flag("doors", v, "doors") end)
 page:add_toggle("realistic", "Realistic doors", "Locked doors stay locked, as in the game, until you break in: BREAK IN, or shoot the lock. Off: every door near you unlocks by itself, also where no room lies behind.", on.realistic,
     function(v) set_flag("realistic", v, "realistic doors") end)
@@ -1945,9 +1957,9 @@ page:add_toggle("places", "Unlock all story places", "Clears the story 'unavaila
 page:add_toggle("hud", "Show status on screen", "A line at the top left while something is on.", on.hud,
     function(v) set_flag("hud", v, "status line") end)
 page:add_action("tp_delights", "Teleport to Delights Cabaret", "Unlocks it and puts you in its lobby.", teleport_delights)
-page:add_action("tp_next", "Teleport to the next interior", "To its entrance, inside its area. Nearest first, then the next one out each time." .. key_text.next_interior, teleport_next)
-page:add_action("tp_back", "Teleport back", "Returns to where you were before the teleports." .. key_text.back, teleport_back)
-page:add_action("probe", "Log what's around me", "Position, interior, weapon block and doors, for a report about a place that will not open." .. key_text.around, around_me)
+page:add_action("tp_next", "Teleport to the next interior", "To its entrance, inside its area. Nearest first, then the next one out each time." .. key_text.key_next, teleport_next)
+page:add_action("tp_back", "Teleport back", "Returns to where you were before the teleports." .. key_text.key_back, teleport_back)
+page:add_action("probe", "Log what's around me", "Position, interior, weapon block and doors, for a report about a place that will not open." .. key_text.key_log, around_me)
 page:add_toggle("diag", "Diagnostic log", "More lines in vise.log: door counts, interiors near you, the lockpick's pins.", on.diag,
     function(v) set_flag("diag", v, "diagnostic log") end)
 
@@ -2255,12 +2267,12 @@ local function main_tick(dt: number)
         poll_menu()
     end
 
-    if keys.all() then set_all(not (on.weapons and on.doors and on.places)) end
-    if keys.weapons() then set_flag("weapons", not on.weapons, "weapons everywhere") end
-    if keys.doors() then set_flag("doors", not on.doors, "doors") end
-    if keys.next_interior() then teleport_next() end
-    if keys.back() then teleport_back() end
-    if keys.around() then around_me() end
+    if keys.key_all() then set_all(not (on.weapons and on.doors and on.places)) end
+    if keys.key_weapons() then set_flag("weapons", not on.weapons, "weapons everywhere") end
+    if keys.key_doors() then set_flag("doors", not on.doors, "doors") end
+    if keys.key_next() then teleport_next() end
+    if keys.key_back() then teleport_back() end
+    if keys.key_log() then around_me() end
     if bridge:is_dirty() then
         bridge:sync(false)
     end
