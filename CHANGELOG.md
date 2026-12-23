@@ -1,5 +1,18 @@
 # Changelog
 
+## 12.9.1 (2026-12-22)
+
+- The fall guard acts only when you walk into nothing: on foot, from ground you stood on, at an interior or within 6 m
+  of one. It never acts in a vehicle, after being thrown off one, or on a fall that began in the open.
+- Its list of spots starts over. The old one held jumps too; its entries are written to vise.log once.
+
+## 12.9 (2026-12-22)
+
+- The fall guard no longer pulls you back in the middle of a jump. It took a drop beside a roof or a raised road for a
+  fall through the map, because it compared you with the highest point of the map square. AudaCity stunt jumps could
+  not be completed that way. Now it acts only below the lowest ground of the square and with nothing under you.
+- It puts you back where you stood, never at the top of a jump.
+
 ## 12.8 (2026-12-22)
 
 Doors

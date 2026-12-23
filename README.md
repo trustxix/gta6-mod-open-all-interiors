@@ -1,7 +1,7 @@
 # Open All Interiors
 
 A mod for GTA VI on PC ([larp-winner](https://github.com/AvixWinner/larp-winner) and builds like it): go into the places
-the game keeps shut. Version **12.8** of the trustxix fork, based on AvixWinner's V1.
+the game keeps shut. Version **12.9.1** of the trustxix fork, based on AvixWinner's V1.
 
 ## What it does
 
@@ -9,7 +9,8 @@ the game keeps shut. Version **12.8** of the trustxix fork, based on AvixWinner'
   LOCK once the story has given you the snap gun. Or shoot the lock from the front.
 - **PICK THE LOCK is a small mini-game**: set 3, 4 or 5 pins while the marker is over the window. You can switch it off.
 - **No falling into nothing.** Many doors in the city are only a front. A door you cannot walk through stays shut: the
-  mod looks for a floor behind it first. If you still fall through the map, you are put back where you last stood.
+  mod looks for a floor behind it first. If you still walk into nothing
+  at an interior and fall through the map, you are put back where you last stood.
 - **Or let every door unlock by itself**: switch "Realistic doors" off. This opens doors with nothing behind them too.
 - **733 story places are made available** (the mod lists 737 and leaves 4 alone, see Notes).
 - **Weapons stay usable** in clubs and safe places.
@@ -33,7 +34,7 @@ Cutscenes are left alone: no prompt, no teleport and no weapon change while one 
    `plugins\open_access_doors.asi`.
 4. Start the game. The switches are in the VISE menu: Extensions & Custom Menus > Open Access.
 
-`bin\vise.log` then has a line `open_access: ready, version 12.8`.
+`bin\vise.log` then has a line `open_access: ready, version 12.9.1`.
 
 ## Keys
 
@@ -94,12 +95,12 @@ Close the game and delete, in `bin`: `scripts\open_access.luau`, the six `script
 
 ## What was checked, and what was not
 
-- 44 offline tests pass with VISE 0.9.1's own test program (a stand-in for the game, not the game).
+- 57 offline tests pass with VISE 0.9.1's own test program (a stand-in for the game, not the game).
 - Seen in game with earlier versions (one PC): the story places, weapons, doors unlocking, the BREAK IN prompt and its
-  list (12.5, 12.6), the door map over long sessions (12.7), and the fall guard acting (4 spots on record).
+  list (12.5, 12.6), the door map over long sessions (12.7), and both AudaCity stunt jumps completed (12.9).
 - **Not confirmed in game yet:** the lockpick mini-game (its card, its buttons, and that your character does not act on
-  them), the game's own kick since 12.6, everything new in 12.8, and the jail part of the story with the four places
-  left alone.
+  them), the game's own kick since 12.6, everything new in 12.8, the fall guard putting you back under its new rule (12.9.1), and the jail part of the story
+  with the four places left alone.
 
 ## Contributors
 

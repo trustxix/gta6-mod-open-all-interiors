@@ -40,7 +40,7 @@ def main():
     a = ap.parse_args()
 
     script = read('scripts', 'open_access.luau')
-    version = re.search(rb'\nlocal VERSION = "(\d+\.\d+)"\n', script)[1].decode()
+    version = re.search(rb'\nlocal VERSION = "(\d+(?:\.\d+)+)"\n', script)[1].decode()
     if f'Version **{version}**' not in read('README.md').decode():
         stop(f'README.md does not say version {version}')
     newest = re.search(r'^## (\S+)', read('CHANGELOG.md').decode(), re.M)[1]

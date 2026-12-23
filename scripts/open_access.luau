@@ -27,7 +27,7 @@
 
 local MenuBridge = require("menu_bridge")
 
-local VERSION = "12.8"
+local VERSION = "12.9.1"
 local TAG = "open_access: "
 local function log(msg: string)
     vise.log(string.sub(TAG .. msg, 1, 250))
@@ -2093,18 +2093,27 @@ end
 -- Fall guard
 -- ---------------------------------------------------------------------------
 -- Some interiors the opened doors lead into are drawn but have no floor (21 Dec: a house garage door at
--- 882 2391 led into interior 572929, and the player fell into the black below the map). The guard: every
--- 0.2 s a point you stand at (vertical speed under 1.5 m/s) is kept (the last 6, one per 0.5 s). A fall that
--- has gone on for more than 1 s while you are 6 m or more below the terrain height at that point
--- (PATH::GET_APPROX_HEIGHT_FOR_POINT, the call VISE's own world_nav uses) is a fall through the map: you (or
--- the vehicle you are in) are put back at the newest kept point at least 1 s old, and the spot is listed
--- (storage "voids", logged). A fall above the terrain (a roof, a cliff into the sea) is never touched, nor is one
--- during a teleport of the mod's own (it holds you in the air while the place loads) or a cutscene.
+-- 882 2391 led into interior 572929, and the player fell into the black below the map). The guard puts you back where
+-- you stood, and only when all of this holds:
+--  * you are on foot, and have been since you last stood on ground: a vehicle forgets the points you stood at, so
+--    neither a drop in one nor being thrown off one counts;
+--  * the fall began within 3 s of standing on ground (ENTITY::IS_ENTITY_IN_AIR false and vertical speed under
+--    1.5 m/s, so never the top of a jump), with an interior there or within 6 m (the reach of entry_tick below);
+--  * it has gone on for more than 1 s;
+--  * you are 6 m or more below the lowest ground of that map square (PATH::GET_APPROX_FLOOR_FOR_POINT). Ground that is
+--    not loaded cannot be mistaken for no ground there: that point is under all of it;
+--  * nothing is below you: MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD casts from you down to z -1000 (39840).
+-- Not during a teleport of the mod's own (it holds you in the air while the place loads) or a cutscene. If a check
+-- cannot be made, you are not moved. Each spot is listed (storage "map_falls") and logged.
+-- Not PATH::GET_APPROX_HEIGHT_FOR_POINT, as up to 12.8: both read one coarse height map (8 m squares, 256 height steps;
+-- 4f470b0 gives a square's highest point, 4de4c80 its lowest). The highest is a roof or a road deck where there is one,
+-- so a jump that comes down beside it counted as a fall through the map (22 Dec, AudaCity stunt jump at 1794 620:
+-- highest 24.7, lowest -0.2, pulled back at 18.4 on the way down).
 -- Signatures: ENTITY::GET_ENTITY_VELOCITY h,i32->v3 (vise-src docs), the rest as this file calls them.
-local guard = { nxt = 0.0, fall_t = -1.0, safe = {} :: { { number } } }
+local guard = { nxt = 0.0, fall_t = -1.0, safe = {} :: { { number } }, z = buffer.create(4), n = buffer.create(16) }
 local voids: { { any } } = {}
 do
-    local v = stored("voids")
+    local v = stored("map_falls")
     if type(v) == "table" then
         for _, e in ipairs(v) do
             if type(e) == "table" and type(e[1]) == "number" and type(e[2]) == "number" then
@@ -2112,10 +2121,23 @@ do
             end
         end
     end
+    -- The list of 12.7 and 12.8 ("voids") holds jumps as well as falls, and nothing in it tells which: logged, then removed.
+    local old = stored("voids")
+    if old ~= nil then
+        if type(old) == "table" then
+            for _, e in ipairs(old) do
+                if type(e) == "table" and type(e[1]) == "number" and type(e[2]) == "number" and type(e[3]) == "number" then
+                    log(string.format("fall guard: spot %.1f %.1f %.1f taken off the list (12.7 and 12.8 listed jumps too)", e[1], e[2], e[3]))
+                end
+            end
+        end
+        store("voids", nil)
+    end
 end
 
-local function terrain_height(x: number, y: number): number?
-    local ok, h = call("PATH::GET_APPROX_HEIGHT_FOR_POINT", "f32,f32->f32", x, y)
+-- The lowest ground of the map square at that point.
+local function lowest_ground(x: number, y: number): number?
+    local ok, h = call("PATH::GET_APPROX_FLOOR_FOR_POINT", "f32,f32->f32", x, y)
     if ok and type(h) == "number" and h == h and h > -150.0 and h < 2000.0 then
         return h
     end
@@ -2134,8 +2156,22 @@ local function note_void(x: number, y: number, z: number, interior: any): boolea
     end
     table.insert(voids, { math.floor(x * 10 + 0.5) / 10, math.floor(y * 10 + 0.5) / 10, math.floor(z * 10 + 0.5) / 10,
         if type(interior) == "number" then interior else 0 })
-    store("voids", voids)
+    store("map_falls", voids)
     return true
+end
+
+-- Interiors are looked for at a point and 3 / 6 m around it.
+local ENTRY_OFFSETS = { { 0, 0 }, { 3, 0 }, { -3, 0 }, { 0, 3 }, { 0, -3 }, { 6, 0 }, { -6, 0 }, { 0, 6 }, { 0, -6 } }
+
+-- An interior at that point or next to it, or 0.
+local function interior_near(x: number, y: number, z: number): number
+    for _, o in ipairs(ENTRY_OFFSETS) do
+        local id = interior_at(x + o[1], y + o[2], z)
+        if id ~= 0 then
+            return id
+        end
+    end
+    return 0
 end
 
 local function guard_tick(ped: string)
@@ -2143,6 +2179,12 @@ local function guard_tick(ped: string)
         return
     end
     guard.nxt = clock + 0.2
+    local okIn, inveh = call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", ped, false, false, false)
+    if not okIn or inveh ~= false then
+        guard.fall_t = -1.0
+        table.clear(guard.safe)
+        return
+    end
     if job_running() then
         guard.fall_t = -1.0
         return
@@ -2158,15 +2200,19 @@ local function guard_tick(ped: string)
     if vz > -1.5 and vz < 1.5 then
         local last = guard.safe[#guard.safe]
         if last == nil or clock - last[4] >= 0.5 then
-            table.insert(guard.safe, { x, y, z, clock })
-            if #guard.safe > 6 then
-                table.remove(guard.safe, 1)
+            local okA, in_air = call("ENTITY::IS_ENTITY_IN_AIR", "h->b", ped)
+            if okA and in_air == false then
+                table.insert(guard.safe, { x, y, z, clock })
+                if #guard.safe > 6 then
+                    table.remove(guard.safe, 1)
+                end
             end
         end
         guard.fall_t = -1.0
         return
     end
     if vz > -5.0 then
+        guard.fall_t = -1.0
         return
     end
     if guard.fall_t < 0 then
@@ -2175,8 +2221,12 @@ local function guard_tick(ped: string)
     if clock - guard.fall_t < 1.0 then
         return
     end
-    local th = terrain_height(x, y)
-    if th == nil or z > th - 6.0 or scene() ~= nil then
+    local low = lowest_ground(x, y)
+    if low == nil or z > low - 6.0 or scene() ~= nil then
+        return
+    end
+    local okG, ground = call("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD", "v3,buf,buf->b", x, y, z + 0.5, guard.z, guard.n)
+    if not okG or ground ~= false then
         return
     end
     local pick: { number }? = nil
@@ -2186,26 +2236,20 @@ local function guard_tick(ped: string)
             break
         end
     end
-    pick = pick or guard.safe[1]
-    if pick == nil then
-        return
-    end
-    local _, interior = call("INTERIOR::GET_INTERIOR_FROM_ENTITY", "h->i32", ped)
-    local target = ped
-    local okIn, inveh = call("PED::IS_PED_IN_ANY_VEHICLE", "h,b,b,b->b", ped, false, false, false)
-    if okIn and inveh == true then
-        local okVeh, veh = call("PED::GET_VEHICLE_PED_IS_USING", "h,b->h", ped, false)
-        if okVeh and vise.native.handle_valid(veh) then
-            target = veh
-        end
+    if pick == nil or guard.fall_t - (pick :: { number })[4] > 3.0 then
+        return -- the fall did not begin where you stood
     end
     local p = pick :: { number }
-    put_at(target, p[1], p[2], p[3])
+    local interior = interior_near(p[1], p[2], p[3])
+    if interior == 0 then
+        return -- it began in the open
+    end
+    put_at(ped, p[1], p[2], p[3])
     guard.fall_t = -1.0
-    guard.safe = { p }
+    guard.safe = { { p[1], p[2], p[3], clock } }
     local new = note_void(p[1], p[2], p[3], interior)
-    log(string.format("fall guard: you fell through the map at %.1f %.1f %.1f (%.1f m under the terrain, interior %s); put back at %.1f %.1f %.1f%s",
-        x, y, z, th - z, tostring(interior), p[1], p[2], p[3], if new then string.format("; spot %d listed", #voids) else "; spot already listed"))
+    log(string.format("fall guard: you fell through the map at %.1f %.1f %.1f (%.1f m under the lowest ground, nothing below, interior %s); put back at %.1f %.1f %.1f%s",
+        x, y, z, low - z, tostring(interior), p[1], p[2], p[3], if new then string.format("; spot %d listed", #voids) else "; spot already listed"))
 end
 
 -- Interiors next to you get their floor before you walk in. Seen 21 Dec at the house behind the garage
@@ -2216,7 +2260,6 @@ end
 -- into; for the ones the opened doors lead to, nothing did. So every 0.3 s each interior at your point or 3 / 6 m
 -- around it is pinned and switched on and collision is asked for where you are. These pins are let go 40 m away
 -- (17 pins at once turned the ground black at the Starlet Motel, 8 Dec; here only the ones you touch).
-local ENTRY_OFFSETS = { { 0, 0 }, { 3, 0 }, { -3, 0 }, { 0, 3 }, { 0, -3 }, { 6, 0 }, { -6, 0 }, { 0, 6 }, { 0, -6 } }
 local entry_nxt = 0.0
 
 local function entry_tick(ped: string)
